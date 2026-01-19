@@ -54,7 +54,8 @@ df_1nf = df_split.select(
 #P.S. Order_number and product_code are candidate keys
 
 #usiing monotoically increasing id to create a PK
-orders_df = df_1nf.select(["ORDER_NUMBER","QUANTITY","ITEM_PRICE","TOTAL_COST","ORDER_DATE","STATUS"]).\
+orders_df = df_1nf.select(["ORDER_NUMBER","QUANTITY","ITEM_PRICE","TOTAL_COST","ORDER_DATE","STATUS",
+                           "SALES_CONTACT_LASTNAME","SALES_CONTACT_FIRSTNAME","DEAL_SIZE"]).\
             withColumn("ORDER_ID_PK",F.monotonically_increasing_id())
 
 #we have dropped the duplicates by trimming columns as well
@@ -82,4 +83,21 @@ product_df_pd = product_df.toPandas()
 customer_df_pd = customer_df.toPandas()
 relationship_table_df_pd = relationship_table_df.toPandas()
 
-orders_df_pd.to_excel("Normalized_sales_dataset.xlsx", index=False, sheet_name="2NF")
+# orders_df_pd.to_excel("Normalized_sales_dataset.xlsx", index=False, sheet_name="2NF")
+
+#rule 3NF, tables should not have transitive dependencies, but in orders_df, we do have that
+sales_df = orders_df.select(["SALES_CONTACT_LASTNAME","SALES_CONTACT_FIRSTNAME","ORDER_NUMBER"]).\
+                    withColumn("SALES_CONTACT_LASTNAME", F.trim(F.col("SALES_CONTACT_LASTNAME"))). \
+                    withColumn("SALES_CONTACT_FIRSTNAME", F.trim(F.col("SALES_CONTACT_FIRSTNAME"))).\
+                    withColumn("EMPLOYEE_ID",F.concat(F.lit("EMP"),F.lit("_"),F.monotonically_increasing_id())).distinct()
+
+
+
+# we put it back inside the relationship table
+relationship_table_df = orders_df.join(sales_df,"ORDER_NUMBER").\
+                        join(relationship_table_df,"ORDER_ID_PK").\
+       select(["ORDER_ID_PK","PRODUCT_CODE","CUSTOMER_ID_PK","EMPLOYEE_ID"]).distinct()
+
+orders_df = orders_df.select(["ORDER_NUMBER","QUANTITY","ITEM_PRICE",
+                              "TOTAL_COST","ORDER_DATE","STATUS"]).distinct()
+sales_df = sales_df.select(["SALES_CONTACT_LASTNAME","SALES_CONTACT_FIRSTNAME"]).distinct()
